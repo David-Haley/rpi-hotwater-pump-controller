@@ -2,8 +2,9 @@
 -- purposes of sanitising (killing Leagionella) and for comfort.
 -- Author    : David Haley
 -- Created   : 04/04/2019
--- Last Edit : 18/06/2026
+-- Last Edit : 19/12/2026
 
+--  20261219 : Boost_Failed no longer raised by the boost task.
 --  20260618 : Compiler warnings removed
 -- 20230916 : Boost task renamed to Boost_Task to avoid conflict with package
 -- name.
