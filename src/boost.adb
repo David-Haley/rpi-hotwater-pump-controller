@@ -2,8 +2,9 @@
 -- purposes of sanitising (killing Leagionella) and for comfort.
 -- Author    : David Haley
 -- Created   : 04/04/2019
--- Last Edit : 19/12/2026
+-- Last Edit : 20/12/2026
 
+--  20261220 : "Boost off at startup" event added.
 --  20261219 : Reliability changes. Boost time expiry sets Boost_Failure and no
 --  longer terminates the task; exceptions in the loop are handled per
 --  iteration. Requested and acknowledged boost states tracked separately,
@@ -341,6 +342,7 @@ package body Boost is
                   Put_Event ("Boost on at startup, resumed");
                else
                   Boost_Confirmed := Boost_Off;
+                  Put_Event ("Boost off at startup");
                end if; -- Startup_Is_On
             else
                Boost_Requested := False;
