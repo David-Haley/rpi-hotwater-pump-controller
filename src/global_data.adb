@@ -2,8 +2,9 @@
 --  packages.
 --  Author    : David Haley
 --  Created   : 24/10/2017
---  Last Edit : 19/12/2026
+--  Last Edit : 20/12/2026
 
+--  20261220 : Boost off at startup logged.
 --  20261219 : UI_Server survives an unreachable broker at startup, shutdown
 --  survives a terminated UI_Server. Boost task reliability changes, boost
 --  state read at startup.
@@ -112,7 +113,7 @@ package body Global_Data is
    Pump_Relay : constant GPIO_Pins := Gen1;
    Fault_LED : constant GPIO_Pins := Gen2;
 
-   function Controller_Version return Version_String is ("20261219");
+   function Controller_Version return Version_String is ("20261220");
    
    -- Barriers have only been provided where a value could be undefined during
    -- startup. Barriers are not required where the variables are actually
