@@ -8,6 +8,9 @@
 --  Created   : 05/07/2026
 --  Last_edit : 19/12/2026
 
+--  20261219 : QoS changed from 2 to 1 for request and acknowledge, repeated
+--  boost state messages are harmless and requests are retried until
+--  acknowledged.
 --  20261219 : Boost_State added. Any pending acknowledgement is discarded
 --  before a request is sent so that a stale message is not taken as the reply.
 --  20261015 : MQTT keep alive reduced to 60 s.
@@ -146,14 +149,14 @@ begin -- Home_Automation
                   Get_Value (Password),
                   Get_Value (Request_Topic),
                   Request_Handle,
-                  2,
+                  1,
                   60);
       Connect_Rx (Get_Value (Broker),
                   Get_Value (User),
                   Get_Value (Password),
                   Get_Value (Acknowledge_Topic),
                   Acknowledge_Handle,
-                  2,
+                  1,
                   60);
    else
       raise JSON_Configuration_Error with Configuration_File & " missing";
