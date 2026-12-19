@@ -4,8 +4,11 @@
 -- System control is provided by a model 3B Raspberry Pi.
 -- Author    : David Haley
 -- Created   : 02/11/2017
--- Last Edit : 18/08/2026
+-- Last Edit : 19/12/2026
 
+--  20261219 : Shutdown no longer fails if UI_Server has already terminated,
+--  previously Tasking_Error left tasks running until systemd killed the
+--  process. Boost_Task stopped in the same way.
 --  20260818 : Web UI moved to AWS; Web_UI is no longer a task (AWS owns its
 --  own tasking), so Initialise now calls Start_Web_UI explicitly, and
 --  Exception_Stop's abort fallback for Web_UI was removed.
@@ -89,6 +92,42 @@ procedure Hot_Water_Controller is
       entry Watchdog_Delay;
    end Main_Loop;
 
+   procedure Stop_UI_Server is
+      --  UI_Server may have terminated, for example due to a configuration
+      --  error, calling Stop would then raise Tasking_Error.
+
+   begin -- Stop_UI_Server
+      if not UI_Server'Terminated then
+         select
+            Stop_User_Interface;
+         or
+            delay 3.3;
+            abort UI_Server;
+         end select;
+      end if; -- not UI_Server'Terminated
+   exception
+      when Tasking_Error =>
+         null; -- Terminated between the test and the call
+   end Stop_UI_Server;
+
+   procedure Stop_Boost_Task is
+      --  Boost_Task may be blocked for up to 59 s waiting for a home automation
+      --  acknowledgement, or may have terminated.
+
+   begin -- Stop_Boost_Task
+      if not Boost_Task'Terminated then
+         select
+            Stop_Boost;
+         or
+            delay 66.0;
+            abort Boost_Task;
+         end select;
+      end if; -- not Boost_Task'Terminated
+   exception
+      when Tasking_Error =>
+         null; -- Terminated between the test and the call
+   end Stop_Boost_Task;
+
    procedure Initialise is
 
    begin -- Initialise
@@ -140,9 +179,9 @@ procedure Hot_Water_Controller is
                   Pump_Stop;
                   Disable_Watchdog;
                   Stop_Sampling_Temperature;
-                  Stop_Boost;
+                  Stop_Boost_Task;
                   Stop_Logger;
-                  Stop_User_Interface;
+                  Stop_UI_Server;
                   Stop_Web_UI;
                   Stop_Events;
                   -- Turn off fault LED
@@ -157,24 +196,14 @@ procedure Hot_Water_Controller is
          or
             accept Exception_Stop do
                Pump_Stop;
-               select
-                  Stop_Boost;
-               or
-                  delay 66.0;
-                  abort Boost_Task;
-               end select;
+               Stop_Boost_Task;
                select
                   Stop_Logger;
                or
                   delay 66.0;
                   abort Logger;
                end select;
-               select
-                  Stop_User_Interface;
-               or
-                  delay 3.3;
-                  abort UI_Server;
-               end select;
+               Stop_UI_Server;
                Stop_Web_UI;
                Disable_Watchdog;
                select
@@ -257,12 +286,36 @@ begin -- Hot_Water_Controller
 exception
    when Event : others =>
       Put_Error ("HW controller unhandled exception", Event);
-      select
-         Main_Loop.Exception_Stop;
-      or
-         delay 150.0;
-         abort Main_Loop;
-      end select;
+      begin -- Main_Loop exception stop
+         if Main_Loop'Terminated then
+            raise Tasking_Error;
+         end if; -- Main_Loop'Terminated
+         select
+            Main_Loop.Exception_Stop;
+         or
+            delay 150.0;
+            abort Main_Loop;
+         end select;
+      exception
+         when Tasking_Error =>
+            --  Main_Loop has terminated without stopping the remaining
+            --  tasks, stop them here so the process can exit.
+            Pump_Stop;
+            Disable_Watchdog;
+            if not Boost_Task'Terminated then
+               abort Boost_Task;
+            end if; -- not Boost_Task'Terminated
+            if not Logger'Terminated then
+               abort Logger;
+            end if; -- not Logger'Terminated
+            if not Sample_Temperature'Terminated then
+               abort Sample_Temperature;
+            end if; -- not Sample_Temperature'Terminated
+            Stop_UI_Server;
+            Stop_Web_UI;
+            Stop_Events;
+      end; -- Main_Loop exception stop
+      Stop_LCD;
       Handlers.Remove; -- Ctrl C and SIGTERM Handelers
       Set_Exit_Status (Failure);
 end Hot_Water_Controller;

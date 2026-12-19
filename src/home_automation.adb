@@ -6,8 +6,10 @@
 
 --  Author    : David Haley
 --  Created   : 05/07/2026
---  Last_edit : 15/10/2026
+--  Last_edit : 19/12/2026
 
+--  20261219 : Boost_State added. Any pending acknowledgement is discarded
+--  before a request is sent so that a stale message is not taken as the reply.
 --  20261015 : MQTT keep alive reduced to 60 s.
 --  20260808 : Common_Configuration remamed to Common_Automation_Configuration.
 
@@ -52,6 +54,16 @@ package body Home_Automation is
       end if; -- Rx_String'Length = 0
    end Acknowledge;
 
+   procedure Discard_Pending is
+      --  Clears any message received before a request is sent.
+
+      Discard : constant String := Receive (Acknowledge_Handle);
+      pragma Unreferenced (Discard);
+
+   begin -- Discard_Pending
+      null;
+   end Discard_Pending;
+
    function Request_Boost_On return Boolean is
       --  Turns boost element on via home automation
 
@@ -60,6 +72,7 @@ package body Home_Automation is
    begin -- Request_Boost_On
       if Valid_Configuration then
          Set_Field (Automation_JSON, Get_Value (Request_Field), True);
+         Discard_Pending;
          Send (Request_Handle, Write (Automation_JSON));
          return Acknowledge (True);
       else
@@ -79,6 +92,7 @@ package body Home_Automation is
    begin -- Request_Boost_Off
       if Valid_Configuration then
          Set_Field (Automation_JSON, Get_Value (Request_Field), False);
+         Discard_Pending;
          Send (Request_Handle, Write (Automation_JSON));
          return Acknowledge (False);
       else
@@ -89,6 +103,39 @@ package body Home_Automation is
             Put_Error ("Request_Boost_Off", Event);
             return False;
    end Request_Boost_Off;
+
+   function Boost_State (Is_On : out Boolean) return Boolean is
+
+      Parsed : Read_Result;
+
+   begin -- Boost_State
+      Is_On := False;
+      if not Valid_Configuration then
+         return False;
+      end if; -- not Valid_Configuration
+      declare
+         Rx_String : constant String :=
+           Receive (Acknowledge_Handle, Time_Span_Last);
+      begin
+         if Rx_String'Length = 0 then
+            return False;
+         end if; -- Rx_String'Length = 0
+         Parsed := Read (Rx_String);
+         if Parsed.Success and then
+           Has_Field (Parsed.Value, Get_Value (Acknowledge_Field))
+         then
+            Is_On := Get (Parsed.Value, Get_Value (Acknowledge_Field));
+            return True;
+         else
+            return False;
+         end if; -- Parsed.Success and then ...
+      end;
+   exception
+      when Event : others =>
+         Put_Error ("Boost_State", Event);
+         Is_On := False;
+         return False;
+   end Boost_State;
 
 begin -- Home_Automation
    Valid_Configuration := Configuration_File_Exists;

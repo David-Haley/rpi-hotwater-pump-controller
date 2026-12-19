@@ -1,8 +1,10 @@
 --  This package provides server component for the user interface.
 --  Author    : David Haley
 --  Created   : 29/10/2017
---  Last Edit : 23/08/2026
+--  Last Edit : 19/12/2026
 
+--  20261219 : UI_Server no longer terminates if the broker is unreachable at
+--  startup, MQTT_Client reconnects automatically. Connection changes logged.
 --  20250823 : Duplication of the field Tank_Temperature corected by adding
 --  "_Status" to all the fault annunciators.
 --  20260818 : Spelling correction to "Running" and "Stopped" in Status.JSON.
@@ -143,7 +145,7 @@ package body User_Interface_Server is
       Run_User_Interface : Boolean := True;
       Status_Record : Status_Records;
       Publish_Handle : MQTT_Handle;
-      Connect_Count : Natural := 0;
+      Was_Connected : Boolean := False;
       Next_Time : Time := Clock;
 
    begin -- UI_Serve
@@ -157,15 +159,9 @@ package body User_Interface_Server is
       else
          raise JSON_Configuration_Error with Configuration_File & " missing";
       end if; -- Valid_Configuration
-      loop -- Until Connected 
-         delay 0.1;
-         exit when Is_Connected_Tx (Publish_Handle) or Connect_Count > 100;
-         -- Allows up to 10s to connect
-         Connect_Count := @ + 1;
-      end loop; -- Until Connected
-      if not Is_Connected_Tx (Publish_Handle) then
-         raise MQTT_Error with "UIServer connection timed out";
-      end if; -- not Is_Connected_Tx (Publish_Handle)
+      --  The connection is made in the background by MQTT_Client, which
+      --  also reconnects after any loss of connection. Publishing continues
+      --  regardless, QoS 0 messages are discarded whilst not connected.
       Status_Record := Get_Status;
       while Run_User_Interface loop
          begin -- UI_Server exception block
@@ -182,6 +178,15 @@ package body User_Interface_Server is
                --  randomness in delay should reduce potential conflict with
                --  essential controller processes.
                delay until Next_Time;
+               if Is_Connected_Tx (Publish_Handle) /= Was_Connected then
+                  Was_Connected := not Was_Connected;
+                  if Was_Connected then
+                     Put_Event ("UI_Server MQTT connected");
+                  else
+                     Put_Event ("UI_Server MQTT not connected, last error" &
+                                  Last_Error (Publish_Handle)'Img);
+                  end if; -- Was_Connected
+               end if; -- Is_Connected_Tx (Publish_Handle) /= Was_Connected
                Status_Record := Get_Status;
                Publish (Status_Record, Publish_Handle);
                Next_Time := Clock + Publish_Interval;
